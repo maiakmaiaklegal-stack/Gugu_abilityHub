@@ -1,0 +1,225 @@
+-- Gugu_abilityHub
+-- LocalScript em StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Gugu_abilityHub"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(220, 155)
+frame.Position = UDim2.new(0.5, -110, 0.5, -77)
+frame.BackgroundColor3 = Color3.fromRGB(38, 15, 60)
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+
+local stroke = Instance.new("UIStroke", frame)
+stroke.Color = Color3.fromRGB(165, 90, 255)
+stroke.Thickness = 2
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -35, 0, 35)
+title.BackgroundTransparency = 1
+title.Text = "Gugu_abilityHub"
+title.TextColor3 = Color3.fromRGB(220, 180, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.Parent = frame
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(27, 27)
+close.Position = UDim2.new(1, -31, 0, 4)
+close.Text = "X"
+close.BackgroundColor3 = Color3.fromRGB(170, 45, 75)
+close.TextColor3 = Color3.new(1,1,1)
+close.Parent = frame
+
+local function button(text, y)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -24, 0, 42)
+    b.Position = UDim2.fromOffset(12, y)
+    b.BackgroundColor3 = Color3.fromRGB(115, 55, 180)
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Text = text .. ": OFF"
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 14
+    b.Parent = frame
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    return b
+end
+
+local chaseButton = button("Perseguição", 42)
+local teleportButton = button("Teleport", 92)
+
+local chase = false
+local teleport = false
+local running = true
+local lastTarget = nil
+
+local platform = Instance.new("Part")
+platform.Name = "GuguSkyPlatform"
+platform.Size = Vector3.new(20, 1, 20)
+platform.Anchored = true
+platform.CanCollide = true
+platform.Material = Enum.Material.Neon
+platform.Color = Color3.fromRGB(145, 60, 255)
+platform.Position = Vector3.new(0, 250, 0)
+platform.Transparency = 1
+platform.Parent = workspace
+
+local function getRoot(p)
+    if not p or p == player then
+        return nil
+    end
+
+    local char = p.Character
+    if not char then return nil end
+
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+
+    if root and hum and hum.Health > 0 then
+        return root
+    end
+
+    return nil
+end
+
+-- Procura exclusivamente outros jogadores.
+local function closestPlayer()
+    local root = getRoot(player)
+    if not root then
+        local char = player.Character
+        root = char and char:FindFirstChild("HumanoidRootPart")
+    end
+
+    if not root then return nil end
+
+    local closest
+    local shortest = math.huge
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then
+            local targetRoot = getRoot(p)
+
+            if targetRoot then
+                local distance =
+                    (root.Position - targetRoot.Position).Magnitude
+
+                if distance < shortest then
+                    shortest = distance
+                    closest = p
+                end
+            end
+        end
+    end
+
+    return closest
+end
+
+chaseButton.MouseButton1Click:Connect(function()
+    chase = not chase
+
+    if chase then
+        teleport = false
+        teleportButton.Text = "Teleport: OFF"
+    end
+
+    chaseButton.Text = "Perseguição: " ..
+        (chase and "ON" or "OFF")
+end)
+
+teleportButton.MouseButton1Click:Connect(function()
+    teleport = not teleport
+
+    if teleport then
+        chase = false
+        chaseButton.Text = "Perseguição: OFF"
+    end
+
+    teleportButton.Text = "Teleport: " ..
+        (teleport and "ON" or "OFF")
+end)
+
+-- Teleportação em ciclo
+task.spawn(function()
+    while running do
+        if teleport then
+            local target = closestPlayer()
+
+            if target and target ~= player then
+                local targetRoot = getRoot(target)
+                local character = player.Character
+                local root = character and
+                    character:FindFirstChild("HumanoidRootPart")
+
+                if targetRoot and root then
+                    -- Movimentação local solicitada.
+                    root.CFrame =
+                        targetRoot.CFrame * CFrame.new(0, 0, 4)
+
+                    task.wait(1)
+
+                    if teleport then
+                        root = player.Character and
+                            player.Character:FindFirstChild("HumanoidRootPart")
+
+                        if root then
+                            platform.Transparency = 0
+                            root.CFrame =
+                                platform.CFrame * CFrame.new(0, 4, 0)
+                        end
+                    end
+
+                    task.wait(1)
+                end
+            else
+                task.wait(0.2)
+            end
+        else
+            task.wait(0.1)
+        end
+    end
+end)
+
+-- Perseguição
+RunService.Heartbeat:Connect(function()
+    if not running or not chase or teleport then
+        return
+    end
+
+    local target = closestPlayer()
+
+    if target and target ~= player then
+        local targetRoot = getRoot(target)
+        local character = player.Character
+        local humanoid = character and
+            character:FindFirstChildOfClass("Humanoid")
+
+        if targetRoot and humanoid and humanoid.Health > 0 then
+            humanoid:MoveTo(targetRoot.Position)
+        end
+    end
+end)
+
+local function cleanup()
+    running = false
+    chase = false
+    teleport = false
+
+    if platform then
+        platform:Destroy()
+    end
+
+    gui:Destroy()
+end
+
+close.MouseButton1Click:Connect(cleanup)
